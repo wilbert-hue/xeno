@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { useDashboardStore } from '@/lib/store'
 import { filterData } from '@/lib/data-processor'
+import { getChartUnitSuffix } from '@/lib/utils'
 import { ArrowUp, ArrowDown, Download } from 'lucide-react'
 
 interface ComparisonTableProps {
@@ -11,7 +12,7 @@ interface ComparisonTableProps {
 }
 
 export function ComparisonTable({ title, height = 600 }: ComparisonTableProps) {
-  const { data, filters } = useDashboardStore()
+  const { data, filters, currency } = useDashboardStore()
   const [sortField, setSortField] = useState<string>('geography')
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc')
 
@@ -149,9 +150,13 @@ export function ComparisonTable({ title, height = 600 }: ComparisonTableProps) {
   }
 
   const year = filters.yearRange[0] + Math.floor((filters.yearRange[1] - filters.yearRange[0]) / 2)
-  const valueUnit = filters.dataType === 'value' 
-    ? `${data.metadata.currency} ${data.metadata.value_unit}`
-    : data.metadata.volume_unit
+  const valueUnit = getChartUnitSuffix({
+    dataType: filters.dataType,
+    valueUnit: data.metadata.value_unit,
+    volumeUnit: data.metadata.volume_unit,
+    currency: data.metadata.currency,
+    storeCurrency: currency,
+  })
 
   return (
     <div className="w-full min-w-0 overflow-hidden">

@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { useDashboardStore } from '@/lib/store'
 import { filterData } from '@/lib/data-processor'
+import { getChartUnitSuffix } from '@/lib/utils'
 
 interface MatrixHeatmapProps {
   title?: string
@@ -10,7 +11,7 @@ interface MatrixHeatmapProps {
 }
 
 export function MatrixHeatmap({ title, height = 600 }: MatrixHeatmapProps) {
-  const { data, filters } = useDashboardStore()
+  const { data, filters, currency } = useDashboardStore()
   const [hoveredCell, setHoveredCell] = useState<{ geo: string; year: number; segment: string; value: number; x: number; y: number } | null>(null)
 
   const matrixData = useMemo(() => {
@@ -163,9 +164,15 @@ export function MatrixHeatmap({ title, height = 600 }: MatrixHeatmapProps) {
   }
 
   const [startYear, endYear] = filters.yearRange
-  const valueUnit = filters.dataType === 'value' 
-    ? `${data.metadata.currency} ${data.metadata.value_unit}`
-    : data.metadata.volume_unit
+  const valueUnit = data
+    ? getChartUnitSuffix({
+        dataType: filters.dataType,
+        valueUnit: data.metadata.value_unit,
+        volumeUnit: data.metadata.volume_unit,
+        currency: data.metadata.currency,
+        storeCurrency: currency,
+      })
+    : ''
 
   return (
     <div className="w-full">

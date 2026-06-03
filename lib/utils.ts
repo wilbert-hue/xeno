@@ -88,6 +88,75 @@ export function formatPercentage(value: number, decimals: number = 2): string {
   return `${value.toFixed(decimals)}%`
 }
 
+/** Epidemiology / patient-count datasets use Individuals without currency prefix. */
+export function isIndividualCountUnit(unit?: string): boolean {
+  return unit === 'Individuals'
+}
+
+export function resolveChartCurrency(
+  storeCurrency?: string,
+  metadataCurrency?: string
+): string {
+  if (metadataCurrency === '') return ''
+  return storeCurrency || metadataCurrency || 'USD'
+}
+
+/** Tooltip / table suffix: "Individuals" not "USD Individuals". */
+export function getChartUnitSuffix(options: {
+  dataType: 'value' | 'volume'
+  valueUnit?: string
+  volumeUnit?: string
+  currency?: string
+  storeCurrency?: string
+}): string {
+  const { dataType, valueUnit, volumeUnit, currency, storeCurrency } = options
+  if (dataType === 'volume') {
+    return volumeUnit || 'Units'
+  }
+
+  const unit = valueUnit || 'Million'
+  if (isIndividualCountUnit(unit)) {
+    return unit
+  }
+
+  const resolved = resolveChartCurrency(storeCurrency, currency)
+  if (resolved === 'INR') {
+    return '₹'
+  }
+  if (resolved) {
+    return `${resolved} ${unit}`
+  }
+  return unit
+}
+
+/** Y-axis label for value/volume charts. */
+export function getChartYAxisLabel(options: {
+  dataType: 'value' | 'volume'
+  valueUnit?: string
+  volumeUnit?: string
+  currency?: string
+  storeCurrency?: string
+}): string {
+  const { dataType, valueUnit, volumeUnit, currency, storeCurrency } = options
+  if (dataType === 'volume') {
+    return `Market Volume (${volumeUnit || 'Units'})`
+  }
+
+  const unit = valueUnit || 'Million'
+  if (isIndividualCountUnit(unit)) {
+    return `Patient Pool (${unit})`
+  }
+
+  const resolved = resolveChartCurrency(storeCurrency, currency)
+  if (resolved === 'INR') {
+    return 'Market Value (₹)'
+  }
+  if (resolved) {
+    return `Market Value (${resolved} ${unit})`
+  }
+  return `Market Value (${unit})`
+}
+
 export function calculateGrowth(startValue: number, endValue: number): number {
   if (startValue === 0) return 0
   return ((endValue - startValue) / startValue) * 100

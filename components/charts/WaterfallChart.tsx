@@ -15,6 +15,7 @@ import {
 import { CHART_THEME, getChartColor } from '@/lib/chart-theme'
 import { filterData, prepareWaterfallData } from '@/lib/data-processor'
 import { useDashboardStore } from '@/lib/store'
+import { getChartUnitSuffix, getChartYAxisLabel } from '@/lib/utils'
 
 interface WaterfallChartProps {
   title?: string
@@ -31,7 +32,7 @@ interface WaterfallDataPoint {
 }
 
 export function WaterfallChart({ title, height = 400 }: WaterfallChartProps) {
-  const { data, filters } = useDashboardStore()
+  const { data, filters, currency } = useDashboardStore()
 
   const chartData = useMemo(() => {
     if (!data) return { data: [], totalChange: 0 }
@@ -121,17 +122,27 @@ export function WaterfallChart({ title, height = 400 }: WaterfallChartProps) {
     )
   }
 
-  const yAxisLabel = filters.dataType === 'value'
-    ? `Market Value (${data.metadata.currency} ${data.metadata.value_unit})`
-    : `Market Volume (${data.metadata.volume_unit})`
+  const yAxisLabel = getChartYAxisLabel({
+    dataType: filters.dataType,
+    valueUnit: data.metadata.value_unit,
+    volumeUnit: data.metadata.volume_unit,
+    currency: data.metadata.currency,
+    storeCurrency: currency,
+  })
+
+  const chartUnitSuffix = getChartUnitSuffix({
+    dataType: filters.dataType,
+    valueUnit: data.metadata.value_unit,
+    volumeUnit: data.metadata.volume_unit,
+    currency: data.metadata.currency,
+    storeCurrency: currency,
+  })
 
   // Custom tooltip for waterfall
   const CustomTooltip = ({ active, payload }: any) => {
     if (active && payload && payload.length && data) {
       const pointData = payload[0].payload as WaterfallDataPoint
-      const unit = filters.dataType === 'value'
-        ? `${data.metadata.currency} ${data.metadata.value_unit}`
-        : data.metadata.volume_unit
+      const unit = chartUnitSuffix
       
       return (
         <div className="bg-white p-4 border border-gray-200 rounded-lg shadow-lg min-w-[280px]">

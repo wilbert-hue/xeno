@@ -14,6 +14,7 @@ import {
 import { CHART_THEME, getChartColor } from '@/lib/chart-theme'
 import { filterData, prepareLineChartData, prepareIntelligentMultiLevelData, getUniqueGeographies, getUniqueSegments, getGeographyProportions } from '@/lib/data-processor'
 import { useDashboardStore } from '@/lib/store'
+import { getChartUnitSuffix, getChartYAxisLabel } from '@/lib/utils'
 
 interface MultiLineChartProps {
   title?: string
@@ -144,16 +145,21 @@ export function MultiLineChart({ title, height = 400 }: MultiLineChartProps) {
     )
   }
 
-  const selectedCurrency = currency || data.metadata.currency || 'USD'
-  const isINR = selectedCurrency === 'INR'
-  const currencySymbol = isINR ? '₹' : '$'
-  const unitLabel = isINR ? '' : (data.metadata.value_unit || 'Million')
-  
-  const yAxisLabel = filters.dataType === 'value'
-    ? isINR 
-      ? `Market Value (${currencySymbol})`
-      : `Market Value (${selectedCurrency} ${unitLabel})`
-    : `Market Volume (${data.metadata.volume_unit})`
+  const yAxisLabel = getChartYAxisLabel({
+    dataType: filters.dataType,
+    valueUnit: data.metadata.value_unit,
+    volumeUnit: data.metadata.volume_unit,
+    currency: data.metadata.currency,
+    storeCurrency: currency,
+  })
+
+  const chartUnitSuffix = getChartUnitSuffix({
+    dataType: filters.dataType,
+    valueUnit: data.metadata.value_unit,
+    volumeUnit: data.metadata.volume_unit,
+    currency: data.metadata.currency,
+    storeCurrency: currency,
+  })
 
   // Matrix view should use heatmap instead
   if (filters.viewMode === 'matrix') {
@@ -198,17 +204,8 @@ export function MultiLineChart({ title, height = 400 }: MultiLineChartProps) {
             content={({ active, payload, label }) => {
               if (active && payload && payload.length) {
                 const year = label
-                const selectedCurrency = currency || data.metadata.currency || 'USD'
-                const isINR = selectedCurrency === 'INR'
-                const currencySymbol = isINR ? '₹' : '$'
-                const unitText = isINR ? '' : (data.metadata.value_unit || 'Million')
-                
-                const unit = filters.dataType === 'value'
-                  ? isINR 
-                    ? currencySymbol
-                    : `${selectedCurrency} ${unitText}`
-                  : data.metadata.volume_unit
-                
+                const unit = chartUnitSuffix
+
                 return (
                   <div className="bg-white p-4 border border-gray-200 rounded-lg shadow-lg min-w-[250px]">
                     <p className="font-semibold text-black mb-3 pb-2 border-b border-gray-200">
