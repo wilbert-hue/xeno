@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { useDashboardStore } from '@/lib/store'
+import { EXCLUDED_AGGREGATE_LABELS } from '@/lib/data-processor'
 import { Check, ChevronDown, ChevronRight } from 'lucide-react'
 
 export function GeographyMultiSelect() {
@@ -35,11 +36,23 @@ export function GeographyMultiSelect() {
     }
 
     const geo = data.dimensions.geographies
-    const globalItems = geo.global || []
-    const regions = geo.regions || []
-    const countries = geo.countries || {}
+    const byRegionItems =
+      data.dimensions.segments?.['By Region']?.items?.filter(
+        (s) => !EXCLUDED_AGGREGATE_LABELS.has(s)
+      ) ?? []
+    const globalItems = (geo.global || []).filter((g) => !EXCLUDED_AGGREGATE_LABELS.has(g))
+    const regions = (geo.regions || []).filter((g) => !EXCLUDED_AGGREGATE_LABELS.has(g))
+    const countries = Object.fromEntries(
+      Object.entries(geo.countries || {}).map(([region, list]) => [
+        region,
+        list.filter((c) => !EXCLUDED_AGGREGATE_LABELS.has(c)),
+      ])
+    )
     const hasHierarchy = regions.length > 0
-    const flatOptions = geo.all_geographies || []
+    const flatOptions =
+      byRegionItems.length > 0
+        ? ['Global', ...byRegionItems]
+        : (geo.all_geographies || []).filter((g) => !EXCLUDED_AGGREGATE_LABELS.has(g))
 
     return { globalItems, regions, countries, hasHierarchy, flatOptions }
   }, [data])
@@ -75,7 +88,7 @@ export function GeographyMultiSelect() {
   const handleSelectAll = () => {
     if (!data) return
     updateFilters({
-      geographies: data.dimensions.geographies.all_geographies
+      geographies: flatOptions,
     })
   }
 

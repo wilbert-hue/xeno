@@ -1,5 +1,147 @@
 import type { DataRecord, FilterState, ChartDataPoint, HeatmapCell, ComparisonTableRow } from './types'
 
+/** When a country is selected under "By Type", use its country-specific burden table. */
+export const GEOGRAPHY_TO_BURDEN_SEGMENT_TYPE: Record<string, string> = {
+  'U.S.': 'U.S. Liver Failure Burden',
+  'EU5': 'EU5 Liver Failure Burden',
+  'China': 'China Liver Failure Burden',
+}
+
+export const EXCLUDED_AGGREGATE_LABELS = new Set(['Total'])
+
+const SEGMENT_TYPE_ORDER = [
+  'By Region',
+  'By Type',
+  'U.S. Liver Failure Burden',
+  'EU5 Liver Failure Burden',
+  'China Liver Failure Burden',
+]
+
+/** Segment types shown based on geography selection (Global → By Region, country → burden tables). */
+export function getSegmentTypesForGeographySelection(
+  allTypes: string[],
+  geographies: string[]
+): string[] {
+  const regional = geographies.filter(
+    (g) => g !== 'Global' && !EXCLUDED_AGGREGATE_LABELS.has(g)
+  )
+
+  let allowed = allTypes
+  if (regional.length === 0) {
+    allowed = allTypes.filter(
+      (t) =>
+        t === 'By Region' ||
+        t === 'By Type' ||
+        t.endsWith('Liver Failure Burden')
+    )
+  } else if (regional.length === 1) {
+    const burden = GEOGRAPHY_TO_BURDEN_SEGMENT_TYPE[regional[0]]
+    allowed = allTypes.filter((t) => t === 'By Type' || t === burden)
+  }
+
+  const ordered = SEGMENT_TYPE_ORDER.filter((t) => allowed.includes(t))
+  const rest = allowed.filter((t) => !ordered.includes(t))
+  return [...ordered, ...rest]
+}
+
+export function resolveSegmentTypeForFilters(
+  segmentType: string,
+  selectedGeographies: string[]
+): string {
+  const regional = selectedGeographies.filter(
+    (g) => g !== 'Global' && !EXCLUDED_AGGREGATE_LABELS.has(g)
+  )
+  if (segmentType === 'By Type' && regional.length === 1) {
+    return GEOGRAPHY_TO_BURDEN_SEGMENT_TYPE[regional[0]] ?? segmentType
+  }
+  return segmentType
+}
+
+function geographyHasDataForContext(
+  data: DataRecord[],
+  geo: string,
+  uiSegmentType: string,
+  effectiveSegmentType: string
+): boolean {
+  if (geo === 'Total') return false
+  const burdenType = GEOGRAPHY_TO_BURDEN_SEGMENT_TYPE[geo]
+  if (uiSegmentType === 'By Type' && burdenType) {
+    return data.some(
+      (r) => r.segment_type === burdenType && r.geography === 'Global'
+    )
+  }
+  if (uiSegmentType === 'By Region') {
+    return data.some(
+      (r) =>
+        r.segment_type === 'By Region' &&
+        (r.segment === geo || r.geography === geo)
+    )
+  }
+  return data.some(
+    (r) => r.geography === geo && r.segment_type === effectiveSegmentType
+  )
+}
+
+function recordMatchesGeographySelection(
+  record: DataRecord,
+  selectedGeographies: string[],
+  uiSegmentType: string,
+  effectiveSegmentType: string,
+  selectedGeosWithOwnData: Set<string>
+): boolean {
+  const selected = selectedGeographies.filter((g) => !EXCLUDED_AGGREGATE_LABELS.has(g))
+  if (selected.length === 0) return true
+
+  if (selected.includes(record.geography)) return true
+
+  // Flat "By Region": region/country is the segment name under Global
+  if (
+    uiSegmentType === 'By Region' &&
+    record.segment_type === 'By Region' &&
+    selected.includes(record.segment)
+  ) {
+    return true
+  }
+
+  const regional = selected.filter((g) => g !== 'Global')
+  const mappedBurden = regional.length === 1
+    ? GEOGRAPHY_TO_BURDEN_SEGMENT_TYPE[regional[0]]
+    : undefined
+  if (
+    uiSegmentType === 'By Type' &&
+    mappedBurden &&
+    record.segment_type === mappedBurden &&
+    record.geography === 'Global'
+  ) {
+    return true
+  }
+
+  const regionToCountriesMap: Record<string, string[]> = {
+    'North America': ['U.S.', 'Canada'],
+    'Europe': ['U.K.', 'Germany', 'Italy', 'France', 'Spain', 'Russia', 'Rest of Europe'],
+    'Asia Pacific': ['China', 'India', 'Japan', 'South Korea', 'ASEAN', 'Australia', 'Rest of Asia Pacific'],
+    'Latin America': ['Brazil', 'Argentina', 'Mexico', 'Rest of Latin America'],
+    'Middle East & Africa': ['GCC', 'South Africa', 'Rest of Middle East & Africa'],
+  }
+
+  for (const selectedGeo of selected) {
+    if (regionToCountriesMap[selectedGeo]?.includes(record.geography)) {
+      if (!selectedGeosWithOwnData.has(selectedGeo)) return true
+      break
+    }
+  }
+
+  // Global fallback only when selected geographies have no dedicated data (not for mapped By Type)
+  if (record.geography === 'Global' && regional.length > 0 && !mappedBurden) {
+    const allSelectedLackData = selected.every(
+      (g) => g === 'Global' || !selectedGeosWithOwnData.has(g)
+    )
+    if (allSelectedLackData) return true
+  }
+
+  return false
+}
+
 /**
  * Calculate proportional distribution shares for geographies based on "By Region" data.
  * When Global-level data needs to be distributed across selected geographies,
@@ -29,10 +171,14 @@ export function getGeographyProportions(
   byRegionRecords.forEach(record => {
     const value = record.time_series[year] || 0
     if (value > 0) {
+      const geoKey =
+        record.geography === 'Global' && record.segment
+          ? record.segment
+          : record.geography
       if (record.is_aggregated) {
-        geoValues.set(record.geography, value)
-      } else if (!geoValues.has(record.geography)) {
-        geoValues.set(record.geography, value)
+        geoValues.set(geoKey, value)
+      } else if (!geoValues.has(geoKey)) {
+        geoValues.set(geoKey, value)
       }
     }
   })
@@ -148,6 +294,17 @@ export function filterData(
   filters: FilterState & { advancedSegments?: any[] },
   geographyCountries?: Record<string, string[]>
 ): DataRecord[] {
+  const selectedGeographies = filters.geographies.filter(
+    (g) => !EXCLUDED_AGGREGATE_LABELS.has(g)
+  )
+  const effectiveSegmentType = resolveSegmentTypeForFilters(
+    filters.segmentType,
+    selectedGeographies.length > 0 ? selectedGeographies : filters.geographies
+  )
+  const wantsTotalSegment =
+    (filters.segments?.includes('Total') ?? false) ||
+    (filters.advancedSegments?.some((s) => s.segment === 'Total') ?? false)
+
   // AUTOMATIC LEVEL DETECTION: Determine level based on selected segments
   // Hide aggregation level complexity from users
   let effectiveAggregationLevel = filters.aggregationLevel
@@ -217,77 +374,33 @@ export function filterData(
   // This is used to avoid double-counting by NOT including Global/child fallback records
   // when the selected geography already has its own data
   const selectedGeosWithOwnData = new Set<string>()
-  if (filters.geographies.length > 0) {
-    for (const geo of filters.geographies) {
-      const hasOwnData = data.some(r =>
-        r.geography === geo &&
-        r.segment_type === filters.segmentType
+  const geosToCheck =
+    selectedGeographies.length > 0 ? selectedGeographies : filters.geographies
+  for (const geo of geosToCheck) {
+    if (
+      geographyHasDataForContext(
+        data,
+        geo,
+        filters.segmentType,
+        effectiveSegmentType
       )
-      if (hasOwnData) {
-        selectedGeosWithOwnData.add(geo)
-      }
+    ) {
+      selectedGeosWithOwnData.add(geo)
     }
   }
 
   const filtered = data.filter((record) => {
-    // 1. Geography filter - enhanced to handle parent-child relationships
-    // In geography mode, when a parent geography is selected (e.g., "North America"),
-    // also include records from child geographies (e.g., "U.S.", "Canada")
-
-    // SPECIAL CASE: For regional segment types ("By Region", "By State", "By Country"),
-    // skip the geography filter entirely because:
-    // - "By Region" data exists under regional geographies (North America, Europe, etc.), NOT under Global
-    // - The segments themselves ARE the geographical breakdown (e.g., U.S. under North America > By Region)
-    // - Filtering by geography would incorrectly exclude all records when "Global" is selected
-    let geoMatch = filters.geographies.length === 0 ||
-      filters.geographies.includes(record.geography) ||
-      isRegionalSegmentType // Skip geography filter for regional segment types
-
-    // Also match if the record's parent geography is in the selected list
-    // This allows selecting "North America" to include U.S., Canada records
-    if (!geoMatch && record.parent_geography && filters.geographies.includes(record.parent_geography)) {
-      geoMatch = true
+    if (record.segment === 'Total' && !wantsTotalSegment) {
+      return false
     }
 
-    // Fallback logic: include child-geography or Global records ONLY when
-    // the selected geography does NOT have its own data for the current segment type.
-    // This prevents double-counting (e.g., North America + U.S. + Canada + Global).
-    if (!geoMatch) {
-      // Use dynamic region-to-country mapping from data if available, with fallback
-      const regionToCountriesMap: Record<string, string[]> = geographyCountries || {
-        'North America': ['U.S.', 'Canada'],
-        'Europe': ['U.K.', 'Germany', 'Italy', 'France', 'Spain', 'Russia', 'Rest of Europe'],
-        'Asia Pacific': ['China', 'India', 'Japan', 'South Korea', 'ASEAN', 'Australia', 'Rest of Asia Pacific'],
-        'Latin America': ['Brazil', 'Argentina', 'Mexico', 'Rest of Latin America'],
-        'Middle East & Africa': ['GCC', 'South Africa', 'Rest of Middle East & Africa']
-      }
-
-      // If a region is selected and this record is a country in that region, include it
-      // BUT only if the selected region does NOT already have its own data (to avoid double-counting)
-      for (const selectedGeo of filters.geographies) {
-        if (regionToCountriesMap[selectedGeo]?.includes(record.geography)) {
-          // Only include child geography if the parent region has NO own data for this segment type
-          if (!selectedGeosWithOwnData.has(selectedGeo)) {
-            geoMatch = true
-          }
-          break
-        }
-      }
-
-      // Include Global data when non-global geographies are selected
-      // BUT only as a fallback when the selected geography has NO own data for this segment type
-      // This handles cases where a segment type only exists under Global
-      if (!geoMatch && record.geography === 'Global') {
-        const hasNonGlobalSelection = filters.geographies.some(g => g !== 'Global')
-        if (hasNonGlobalSelection) {
-          // Only fall back to Global if ALL selected geographies lack their own data
-          const allSelectedLackData = filters.geographies.every(g => !selectedGeosWithOwnData.has(g))
-          if (allSelectedLackData) {
-            geoMatch = true
-          }
-        }
-      }
-    }
+    const geoMatch = recordMatchesGeographySelection(
+      record,
+      filters.geographies,
+      filters.segmentType,
+      effectiveSegmentType,
+      selectedGeosWithOwnData
+    )
 
     if (!geoMatch) {
       return false
@@ -426,8 +539,8 @@ export function filterData(
       }
     }
     
-    // 3. Segment type filter - must match
-    const segTypeMatch = record.segment_type === filters.segmentType
+    // 3. Segment type filter - must match (UI type or mapped country burden table)
+    const segTypeMatch = record.segment_type === effectiveSegmentType
     if (!segTypeMatch) {
       return false
     }
@@ -1548,7 +1661,7 @@ export function getUniqueSegments(records: DataRecord[]): string[] {
     }
   })
   
-  return Array.from(segments)
+  return Array.from(segments).filter((s) => !EXCLUDED_AGGREGATE_LABELS.has(s))
 }
 
 /**

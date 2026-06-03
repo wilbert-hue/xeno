@@ -19,6 +19,77 @@ interface YearData {
   [year: string]: number | string | boolean | null | undefined
 }
 
+interface JsonMetadataOverride {
+  market_name?: string
+  market_type?: string
+  industry?: string
+  currency?: string
+  value_unit?: string
+  volume_unit?: string
+}
+
+function stripMetadataFromRawData(
+  data: RawJsonData & { _metadata?: JsonMetadataOverride }
+): { data: RawJsonData; metadataOverride: JsonMetadataOverride | null } {
+  if (!data || typeof data !== 'object' || !('_metadata' in data)) {
+    return { data, metadataOverride: null }
+  }
+  const { _metadata, ...rest } = data as RawJsonData & { _metadata?: JsonMetadataOverride }
+  return { data: rest as RawJsonData, metadataOverride: _metadata ?? null }
+}
+
+function isYearOnlyObject(obj: unknown): boolean {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false
+  const keys = Object.keys(obj)
+  if (keys.length === 0) return false
+  return keys.every(
+    (k) => /^\d{4}$/.test(k) || k === 'CAGR' || k === '_aggregated' || k === '_level'
+  )
+}
+
+/** Segmentation JSON uses empty `{}` leaves; value JSON has year columns. */
+function isLeafSegmentNode(obj: unknown): boolean {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false
+  const keys = Object.keys(obj)
+  if (keys.length === 0) return true
+  return isYearOnlyObject(obj)
+}
+
+/** Flat regional tables (e.g. U.S./EU5 with year columns) stay as segment types under Global. */
+function isFlatRegionBreakdown(byRegionData: Record<string, unknown>): boolean {
+  const entries = Object.keys(byRegionData).filter(
+    (k) => !/^\d{4}$/.test(k) && k !== 'CAGR' && k !== '_aggregated' && k !== '_level'
+  )
+  if (entries.length === 0) return false
+  return entries.every((key) => isLeafSegmentNode(byRegionData[key]))
+}
+
+function detectFlatRegionSegmentTypes(
+  structureData: RawJsonData,
+  valueData?: RawJsonData | null
+): Set<string> {
+  const flat = new Set<string>()
+  const geoSegmentTypes = ['By Region', 'By State', 'By Country'] as const
+  const sources = [valueData, structureData].filter(Boolean) as RawJsonData[]
+  for (const source of sources) {
+    for (const topGeo of Object.keys(source)) {
+      const geoData = source[topGeo]
+      if (!geoData || typeof geoData !== 'object') continue
+      for (const segType of geoSegmentTypes) {
+        const regionData = geoData[segType]
+        if (
+          regionData &&
+          typeof regionData === 'object' &&
+          isFlatRegionBreakdown(regionData as Record<string, unknown>)
+        ) {
+          flat.add(segType)
+        }
+      }
+    }
+  }
+  return flat
+}
+
 /**
  * Generator function for async path extraction (memory efficient)
  * This version only yields paths that have year data (for value/volume files)
@@ -504,7 +575,8 @@ async function processSegmentTypeAsync(
   segmentType: string,
   geographies: string[],
   allYears: number[],
-  segmentTypeIndex: number
+  segmentTypeIndex: number,
+  flatRegionSegmentTypes: Set<string> = new Set()
 ): Promise<{
   segmentDimension: SegmentDimension
   records: DataRecord[]
@@ -977,15 +1049,14 @@ async function processSegmentTypeAsync(
       // For country-level: geography = "U.S." (deepest level)
       // For region-level (self-referencing like North America > North America): geography = "North America"
       const isRegionSegmentType = segmentType === 'By Region' || segmentType === 'By State' || segmentType === 'By Country'
-      if (isRegionSegmentType && segmentPath.length > 0 && segmentPath[0]) {
+      const isFlatRegionType = flatRegionSegmentTypes.has(segmentType)
+      if (isRegionSegmentType && !isFlatRegionType && segmentPath.length > 0 && segmentPath[0]) {
         const regionName = segmentPath[0]
         const entityName = segmentPath.length > 1 ? segmentPath[segmentPath.length - 1] : regionName
-        // If the entity name equals the region name, it's a region aggregate
-        // Otherwise it's a country-level record
         if (entityName !== regionName) {
-          geography = entityName // Use country name as geography (e.g., "U.S.")
+          geography = entityName
         } else {
-          geography = regionName // Use region name as geography (e.g., "North America")
+          geography = regionName
         }
       }
       
@@ -1183,11 +1254,21 @@ async function processSegmentTypeAsync(
     await new Promise(resolve => setImmediate(resolve))
   }
   
+  const filteredItems = segmentItems.filter((s) => s !== 'Total')
+  const filteredHierarchy = Object.fromEntries(
+    Object.entries(hierarchy)
+      .filter(([key]) => key !== 'Total')
+      .map(([key, children]) => [
+        key,
+        Array.isArray(children) ? children.filter((c) => c !== 'Total') : children,
+      ])
+  )
+
   return {
     segmentDimension: {
       type: 'hierarchical',
-      items: segmentItems,
-      hierarchy,
+      items: filteredItems,
+      hierarchy: filteredHierarchy,
       b2b_hierarchy: Object.keys(b2bHierarchy).length > 0 ? b2bHierarchy : undefined,
       b2c_hierarchy: Object.keys(b2cHierarchy).length > 0 ? b2cHierarchy : undefined,
       b2b_items: b2bItems.length > 0 ? b2bItems : undefined,
@@ -1203,14 +1284,15 @@ async function processSegmentTypeAsync(
 export async function processJsonDataAsync(
   valueData: RawJsonData,
   volumeData: RawJsonData | null,
-  segmentationData: RawJsonData | null
+  segmentationData: RawJsonData | null,
+  metadataOverride: JsonMetadataOverride | null = null
 ): Promise<ComparisonData> {
   try {
     console.log('Starting async processJsonData...')
     
     // Use segmentationData for structure (geographies and segments)
     // Use valueData/volumeData for numeric data (years, values, CAGR)
-    const structureData = segmentationData || valueData
+    let structureData = segmentationData || valueData
     
     if (!structureData) {
       throw new Error('No structure data available (need segmentation or value data)')
@@ -1266,42 +1348,47 @@ export async function processJsonDataAsync(
       throw new Error('No geographies found in any data source. Please check your JSON structure.')
     }
 
-    // Extract regions AND countries from "By Region" segment type as additional geographies
-    // This builds a full geography hierarchy: Global > Regions > Countries
+    const flatRegionSegmentTypes = detectFlatRegionSegmentTypes(structureData, valueData)
+    if (flatRegionSegmentTypes.size > 0) {
+      console.log('Flat regional segment types (kept as segments):', Array.from(flatRegionSegmentTypes))
+    }
+
+    // Extract regions AND countries from hierarchical "By Region" (not flat epidemiology tables)
     const regionGeographies: string[] = []
     const regionToCountries: Record<string, string[]> = {}
     const allCountries: string[] = []
+    const hierarchicalGeoSegmentTypes = ['By Region', 'By State', 'By Country'] as const
     for (const topGeo of geographies) {
       const geoData = structureData[topGeo]
       if (geoData && typeof geoData === 'object') {
-        // Look for "By Region" segment type
-        const byRegionData = geoData['By Region']
-        if (byRegionData && typeof byRegionData === 'object') {
-          // Extract region names (first level keys under "By Region")
-          const regions = Object.keys(byRegionData).filter(key => {
-            const value = byRegionData[key]
-            return value && typeof value === 'object' && !Array.isArray(value)
-          })
-          regions.forEach(region => {
-            if (!regionGeographies.includes(region) && !geographies.includes(region)) {
-              regionGeographies.push(region)
-            }
-            // Extract countries under each region (second level keys, excluding the region name itself)
-            const regionData = byRegionData[region]
-            if (regionData && typeof regionData === 'object') {
-              const countries = Object.keys(regionData).filter(key => {
-                return key !== region && typeof regionData[key] === 'object' && !Array.isArray(regionData[key])
-              })
-              if (countries.length > 0) {
-                regionToCountries[region] = countries
-                countries.forEach(country => {
-                  if (!allCountries.includes(country)) {
-                    allCountries.push(country)
-                  }
-                })
+        for (const geoSegType of hierarchicalGeoSegmentTypes) {
+          if (flatRegionSegmentTypes.has(geoSegType)) continue
+          const byRegionData = geoData[geoSegType]
+          if (byRegionData && typeof byRegionData === 'object') {
+            const regions = Object.keys(byRegionData).filter(key => {
+              const value = byRegionData[key]
+              return value && typeof value === 'object' && !Array.isArray(value)
+            })
+            regions.forEach(region => {
+              if (!regionGeographies.includes(region) && !geographies.includes(region)) {
+                regionGeographies.push(region)
               }
-            }
-          })
+              const regionData = byRegionData[region]
+              if (regionData && typeof regionData === 'object') {
+                const countries = Object.keys(regionData).filter(key => {
+                  return key !== region && typeof regionData[key] === 'object' && !Array.isArray(regionData[key])
+                })
+                if (countries.length > 0) {
+                  regionToCountries[region] = countries
+                  countries.forEach(country => {
+                    if (!allCountries.includes(country)) {
+                      allCountries.push(country)
+                    }
+                  })
+                }
+              }
+            })
+          }
         }
       }
     }
@@ -1334,10 +1421,12 @@ export async function processJsonDataAsync(
     }
     console.log(`Found ${segmentTypes.size} segment types:`, Array.from(segmentTypes))
 
-    // Remove "By Region" (and similar) from segment types - these are geography dimensions, not segments
-    segmentTypes.delete('By Region')
-    segmentTypes.delete('By State')
-    segmentTypes.delete('By Country')
+    // Hierarchical regional types become geographies; flat tables stay as segment filters
+    for (const geoSegType of hierarchicalGeoSegmentTypes) {
+      if (!flatRegionSegmentTypes.has(geoSegType)) {
+        segmentTypes.delete(geoSegType)
+      }
+    }
     console.log(`Segment types after removing geography types:`, Array.from(segmentTypes))
 
     // Filter out geographies that only exist in segmentation structure but have no actual data
@@ -1380,13 +1469,14 @@ export async function processJsonDataAsync(
     for (const segmentType of segmentTypes) {
       console.log(`Processing segment type: ${segmentType}`)
       const { segmentDimension, records } = await processSegmentTypeAsync(
-        structureData, // Use segmentation data for structure
-        valueData,     // Use value data for numeric values
-        volumeData,    // Use volume data for volume values
+        structureData,
+        valueData,
+        volumeData,
         segmentType,
         geographies,
         allYears,
-        segmentTypeIndex
+        segmentTypeIndex,
+        flatRegionSegmentTypes
       )
       segments[segmentType] = segmentDimension
       valueRecords.push(...records)
@@ -1399,7 +1489,7 @@ export async function processJsonDataAsync(
     // These records are NOT added to segment types but provide data for region/country geographies
     const geoSegmentTypes = ['By Region', 'By State', 'By Country']
     for (const geoSegType of geoSegmentTypes) {
-      // Check if this geo segment type exists in the structure data
+      if (flatRegionSegmentTypes.has(geoSegType)) continue
       const hasGeoSegType = Object.values(structureData).some(
         (geo: any) => geo && typeof geo === 'object' && geo[geoSegType]
       )
@@ -1412,7 +1502,8 @@ export async function processJsonDataAsync(
           geoSegType,
           geographies,
           allYears,
-          segmentTypeIndex
+          segmentTypeIndex,
+          flatRegionSegmentTypes
         )
         valueRecords.push(...geoRecords)
         await new Promise(resolve => setImmediate(resolve))
@@ -1425,17 +1516,19 @@ export async function processJsonDataAsync(
       for (const segmentType of segmentTypes) {
         const { records: volumeRecs } = await processSegmentTypeAsync(
           structureData,
-          volumeData,  // Use volume data for numeric values
+          volumeData,
           null,
           segmentType,
           geographies,
           allYears,
-          segmentTypeIndex
+          segmentTypeIndex,
+          flatRegionSegmentTypes
         )
         volumeRecords.push(...volumeRecs)
       }
       // Also process "By Region" geography records for volume
       for (const geoSegType of geoSegmentTypes) {
+        if (flatRegionSegmentTypes.has(geoSegType)) continue
         const hasGeoSegType = Object.values(structureData).some(
           (geo: any) => geo && typeof geo === 'object' && geo[geoSegType]
         )
@@ -1448,7 +1541,8 @@ export async function processJsonDataAsync(
             geoSegType,
             geographies,
             allYears,
-            segmentTypeIndex
+            segmentTypeIndex,
+            flatRegionSegmentTypes
           )
           volumeRecords.push(...volumeGeoRecs)
         }
@@ -1472,18 +1566,18 @@ export async function processJsonDataAsync(
     
     // Build metadata
     const metadata: Metadata = {
-      market_name: 'Smartphone Gaming Market',
-      market_type: 'Market Analysis',
-      industry: 'Gaming & Entertainment',
+      market_name: metadataOverride?.market_name ?? 'Smartphone Gaming Market',
+      market_type: metadataOverride?.market_type ?? 'Market Analysis',
+      industry: metadataOverride?.industry ?? 'Gaming & Entertainment',
       years: allYears,
       start_year: startYear,
       base_year: baseYear,
       forecast_year: forecastYear,
       historical_years: allYears.filter(y => y <= historicalEndYear),
       forecast_years: allYears.filter(y => y > historicalEndYear),
-      currency: 'USD',
-      value_unit: 'Million',
-      volume_unit: 'Million Units',
+      currency: metadataOverride?.currency ?? 'USD',
+      value_unit: metadataOverride?.value_unit ?? 'Million',
+      volume_unit: metadataOverride?.volume_unit ?? 'Million Units',
       has_value: valueRecords.length > 0,
       has_volume: volumeRecords.length > 0,
     }
@@ -1556,10 +1650,14 @@ export async function loadAndProcessJsonFiles(
     
     // Parse JSON asynchronously (using setImmediate to yield)
     let valueData: RawJsonData
+    let metadataOverride: JsonMetadataOverride | null = null
     await new Promise<void>(resolve => {
       setImmediate(() => {
         try {
-          valueData = JSON.parse(valueContent)
+          const parsed = JSON.parse(valueContent) as RawJsonData & { _metadata?: JsonMetadataOverride }
+          const stripped = stripMetadataFromRawData(parsed)
+          valueData = stripped.data
+          metadataOverride = stripped.metadataOverride
           console.log('Value JSON parsed successfully')
           resolve()
         } catch (error) {
@@ -1603,7 +1701,7 @@ export async function loadAndProcessJsonFiles(
     
     // Process asynchronously
     console.log('Processing JSON data asynchronously...')
-    const result = await processJsonDataAsync(valueData!, volumeData, segmentationData)
+    const result = await processJsonDataAsync(valueData!, volumeData, segmentationData, metadataOverride)
     console.log('JSON data processed successfully')
     
     return result

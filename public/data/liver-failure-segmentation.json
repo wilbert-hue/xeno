@@ -1,0 +1,35 @@
+{
+  "Global": {
+    "By Region": {
+      "U.S.": {},
+      "EU5": {},
+      "China": {},
+      "RoW": {},
+      "Total": {}
+    },
+    "By Type": {
+      "ALF": {},
+      "ACLF": {},
+      "SALF": {},
+      "Total": {}
+    },
+    "U.S. Liver Failure Burden": {
+      "ALF": {},
+      "ACLF": {},
+      "SALF": {},
+      "Total": {}
+    },
+    "EU5 Liver Failure Burden": {
+      "ALF": {},
+      "ACLF": {},
+      "SALF": {},
+      "Total": {}
+    },
+    "China Liver Failure Burden": {
+      "ALF": {},
+      "ACLF": {},
+      "SALF": {},
+      "Total": {}
+    }
+  }
+}

@@ -231,7 +231,7 @@ export function D3BubbleChartIndependent({ title, height = 500 }: BubbleChartPro
   const [maxBubbles, setMaxBubbles] = useState(50) // Slider for bubble count
   
   // Use opportunity filters when in coherent-opportunity mode, otherwise use regular filters
-  const isOpportunityMode = selectedChartGroup === 'coherent-opportunity'
+  const isOpportunityMode = false
   const activeFilters = isOpportunityMode ? opportunityFilters : filters
   const updateActiveFilters = isOpportunityMode ? updateOpportunityFilters : updateFilters
   

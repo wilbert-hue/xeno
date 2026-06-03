@@ -3,7 +3,7 @@
  * Defines the grouping of charts for different analytical perspectives
  */
 
-export type ChartGroupId = 'market-analysis' | 'coherent-opportunity'
+export type ChartGroupId = 'market-analysis'
 
 export interface ChartGroup {
   id: ChartGroupId
@@ -20,13 +20,6 @@ export const CHART_GROUPS: ChartGroup[] = [
     description: 'Core market metrics and trends',
     charts: ['grouped-bar', 'multi-line', 'heatmap', 'comparison-table', 'waterfall'],
     icon: '📊'
-  },
-  {
-    id: 'coherent-opportunity',
-    label: 'Coherent Opportunity Matrix',
-    description: 'Opportunity identification and analysis',
-    charts: ['bubble'],
-    icon: '🎯'
   }
 ]
 

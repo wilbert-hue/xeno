@@ -16,7 +16,6 @@ import CustomerIntelligenceHeatmap from '@/components/charts/CustomerIntelligenc
 import DistributorsIntelligence from '@/components/charts/DistributorsIntelligenceTable'
 import CustomerIntelligenceDatabase from '@/components/charts/CustomerIntelligenceDatabase'
 import { InsightsPanel } from '@/components/InsightsPanel'
-import { FilterPresets } from '@/components/filters/FilterPresets'
 import { ChartGroupSelector } from '@/components/filters/ChartGroupSelector'
 import { CustomScrollbar } from '@/components/ui/CustomScrollbar'
 import { GlobalKPICards } from '@/components/GlobalKPICards'
@@ -28,7 +27,7 @@ import Image from 'next/image'
 
 export default function DashboardPage() {
   const router = useRouter()
-  const { setData, setLoading, setError, data, isLoading, error, filters, selectedChartGroup, dashboardName } = useDashboardStore()
+  const { setData, setLoading, setError, setDashboardName, data, isLoading, error, filters, selectedChartGroup, dashboardName } = useDashboardStore()
   const [mounted, setMounted] = useState(false)
   const [hasCheckedStore, setHasCheckedStore] = useState(false)
   const [activeTab, setActiveTab] = useState<'bar' | 'line' | 'heatmap' | 'table' | 'waterfall' | 'bubble' | 'competitive-intelligence' | 'customer-intelligence' | 'customer-intelligence-database'>('bar')
@@ -104,7 +103,7 @@ export default function DashboardPage() {
         setLoading(true)
         
         // Fetch data from API with default paths
-        const response = await fetch('/api/process-data?valuePath=data/value.json&volumePath=data/volume.json&segmentationPath=data/segmentation_analysis.json')
+        const response = await fetch('/api/process-data?valuePath=data/liver-failure-value.json&segmentationPath=data/liver-failure-segmentation.json')
         
         if (!response.ok) {
           const errorData = await response.json().catch(() => ({}))
@@ -114,7 +113,8 @@ export default function DashboardPage() {
         }
         
         const data = await response.json()
-        setData(data) // This will automatically set default filters via store
+        setData(data)
+        setDashboardName(data.metadata?.market_name ?? 'Liver Failure Burden')
         
         // Explicitly load default filters (redundant but ensures it happens)
         const { loadDefaultFilters } = useDashboardStore.getState()
@@ -204,7 +204,7 @@ export default function DashboardPage() {
                 Coherent Dashboard
               </h1>
               <h2 className="text-sm text-black">
-                {dashboardName || 'India Smartphone Gaming Market'}
+                {dashboardName || 'Liver Failure Burden (Number of Individuals)'}
               </h2>
             </div>
           </div>
@@ -216,10 +216,9 @@ export default function DashboardPage() {
           <GlobalKPICards />
         </div>
 
-        {/* Demo Data Disclaimer */}
-        <div className="mb-6 rounded-md border border-amber-300 bg-amber-50 px-4 py-3" role="alert">
-          <p className="text-sm font-medium text-amber-900">
-            <span className="font-semibold">NOTE:</span> All the data in the dashboard is demo data. No real world data is related to this.
+        <div className="mb-6 rounded-md border border-blue-200 bg-blue-50 px-4 py-3" role="note">
+          <p className="text-sm text-blue-900">
+            Global liver failure burden projections (2024–2033). Use <strong>Segment Type</strong> to switch between By Region, By Type, U.S./EU5/China breakdowns. Data unit: number of individuals.
           </p>
         </div>
 
@@ -254,7 +253,6 @@ export default function DashboardPage() {
                   <CustomScrollbar containerRef={sidebarScrollRef}>
                     <div ref={sidebarScrollRef} className="overflow-y-auto pr-6 space-y-3 sidebar-scroll max-h-[calc(100vh-6rem)]">
                       <ChartGroupSelector />
-                      <FilterPresets />
                       <EnhancedFilterPanel />
                     </div>
                   </CustomScrollbar>

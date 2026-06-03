@@ -83,29 +83,38 @@ function getDefaultFilters(data: ComparisonData | null): FilterState {
   }
   }
 
-  const firstSegmentType = Object.keys(data.dimensions.segments)[0] || ''
   const startYear = data.metadata.start_year
   const baseYear = data.metadata.base_year
   const forecastYear = data.metadata.forecast_year
-  
-  // Get first geography for default view
-  const firstGeography = data.dimensions.geographies.all_geographies?.[0] || ''
-  
-  // Get first few segments from the first segment type (for default view)
-  const segmentDimension = data.dimensions.segments[firstSegmentType]
-  const firstSegments = segmentDimension?.items?.slice(0, 3) || []
+  const yearSpan = forecastYear - startYear
+
+  const isLiverFailureBurden = data.metadata.market_name === 'Liver Failure Burden'
+  const byRegionDimension = data.dimensions.segments['By Region']
+  const defaultSegmentType = isLiverFailureBurden && byRegionDimension
+    ? 'By Region'
+    : Object.keys(data.dimensions.segments)[0] || ''
+  const segmentDimension = data.dimensions.segments[defaultSegmentType]
+  const firstSegments = isLiverFailureBurden && byRegionDimension
+    ? (byRegionDimension.items?.filter((s) => s !== 'Total') ?? [])
+    : (segmentDimension?.items?.filter((s) => s !== 'Total').slice(0, 4) || [])
+
+  const firstGeography = isLiverFailureBurden
+    ? 'Global'
+    : (data.dimensions.geographies.all_geographies?.[0] || '')
   
   // Set default business type only if B2B/B2C exists
   let defaultBusinessType: 'B2B' | 'B2C' | undefined = undefined
-  if (hasB2BSegmentation(data, firstSegmentType)) {
+  if (hasB2BSegmentation(data, defaultSegmentType)) {
     defaultBusinessType = 'B2B'
   }
 
   return {
     geographies: firstGeography ? [firstGeography] : [],
     segments: firstSegments,
-    segmentType: firstSegmentType,
-    yearRange: [baseYear, Math.min(baseYear + 4, forecastYear)],
+    segmentType: defaultSegmentType,
+    yearRange: yearSpan <= 12
+      ? [startYear, forecastYear]
+      : [baseYear, Math.min(baseYear + 4, forecastYear)],
     dataType: 'value',
     viewMode: 'segment-mode',
     businessType: defaultBusinessType,
@@ -434,22 +443,7 @@ export const useDashboardStore = create<DashboardStore>((set, get) => ({
   },
   
   setSelectedChartGroup: (groupId) => {
-    console.log('🔧 Store: setSelectedChartGroup called with:', groupId)
     set({ selectedChartGroup: groupId })
-    // Load default opportunity filters when switching to opportunity matrix
-    if (groupId === 'coherent-opportunity') {
-      const currentData = get().data
-      if (currentData) {
-        const defaultOpportunityFilters = getDefaultOpportunityFilters(currentData)
-        console.log('🔧 Store: Setting opportunity filters:', defaultOpportunityFilters)
-        set({ 
-          opportunityFilters: defaultOpportunityFilters,
-          opportunityFiltersLoaded: true
-        })
-      } else {
-        console.warn('🔧 Store: No data available when switching to opportunity matrix')
-      }
-    }
   },
   
   updateOpportunityFilters: (newFilters) => {

@@ -2,6 +2,10 @@
 
 import { useState, useEffect } from 'react'
 import { useDashboardStore } from '@/lib/store'
+import {
+  EXCLUDED_AGGREGATE_LABELS,
+  getSegmentTypesForGeographySelection,
+} from '@/lib/data-processor'
 import { GeographyMultiSelect } from './GeographyMultiSelect'
 import { BusinessTypeFilter } from './BusinessTypeFilter'
 import { YearRangeSlider } from './YearRangeSlider'
@@ -58,6 +62,31 @@ export function EnhancedFilterPanel() {
       setSelectedSegmentType(firstSegmentType)
     }
   }, [filters.segmentType, data])
+
+  // Drop "Total" from geography selection; reset segment type if no longer valid for selection
+  useEffect(() => {
+    if (!data) return
+    const cleaned = filters.geographies.filter((g) => !EXCLUDED_AGGREGATE_LABELS.has(g))
+    if (cleaned.length !== filters.geographies.length) {
+      updateFilters({ geographies: cleaned.length > 0 ? cleaned : ['Global'] })
+      return
+    }
+    const visible = getSegmentTypesForGeographySelection(
+      Object.keys(data.dimensions.segments),
+      cleaned
+    )
+    if (visible.length > 0 && !visible.includes(filters.segmentType)) {
+      const nextType = visible.includes('By Region') ? 'By Region' : visible[0]
+      const nextSegments =
+        nextType === 'By Region'
+          ? (data.dimensions.segments['By Region']?.items?.filter(
+              (s) => !EXCLUDED_AGGREGATE_LABELS.has(s)
+            ) ?? [])
+          : []
+      updateFilters({ segmentType: nextType, segments: nextSegments })
+      setSelectedSegmentType(nextType)
+    }
+  }, [data, filters.geographies, filters.segmentType, updateFilters])
 
   // When switching data type (value/volume), keep the current segment type if it exists in both datasets
   // This allows seamless switching between value and volume data for the same segment types
@@ -152,6 +181,8 @@ export function EnhancedFilterPanel() {
       availableSegments = Array.from(allSegmentsFromHierarchy)
     }
   }
+
+  availableSegments = availableSegments.filter((s) => !EXCLUDED_AGGREGATE_LABELS.has(s))
   
   // Build hierarchical options for the select (only used for flat segments fallback)
   // This function is now only used when there's no hierarchy, so we don't need complex recursion
@@ -250,45 +281,51 @@ export function EnhancedFilterPanel() {
   // Get all segment types
   // For volume mode, only show segment types that have actual volume records
   const allSegmentTypes = Object.keys(data.dimensions.segments)
-  const segmentTypes = filters.dataType === 'volume'
-    ? (() => {
-        const volumeRecords = data.data.volume.geography_segment_matrix
-        const volumeSegTypes = new Set(volumeRecords.map(r => r.segment_type))
-        const filtered = allSegmentTypes.filter(type => volumeSegTypes.has(type))
-        return filtered.length > 0 ? filtered : allSegmentTypes
-      })()
-    : allSegmentTypes
+  const baseSegmentTypes =
+    filters.dataType === 'volume'
+      ? (() => {
+          const volumeRecords = data.data.volume.geography_segment_matrix
+          const volumeSegTypes = new Set(volumeRecords.map((r) => r.segment_type))
+          const filtered = allSegmentTypes.filter((type) => volumeSegTypes.has(type))
+          return filtered.length > 0 ? filtered : allSegmentTypes
+        })()
+      : allSegmentTypes
+  const segmentTypes = getSegmentTypesForGeographySelection(
+    baseSegmentTypes,
+    filters.geographies
+  )
 
   return (
     <div className="bg-white rounded-lg shadow-sm p-2.5 space-y-2">
-      {/* Data Type Selection */}
-      <div>
-        <label className="text-xs font-medium text-black uppercase">
-          Data Type
-        </label>
-        <div className="flex gap-1 mt-1">
-          <button
-            onClick={() => updateFilters({ dataType: 'value' })}
-            className={`flex-1 px-3 py-1.5 text-sm rounded ${
-              filters.dataType === 'value'
-                ? 'bg-blue-600 text-white'
-                : 'bg-gray-100 text-black hover:bg-gray-200'
-            }`}
-          >
-            Value
-          </button>
-          <button
-            onClick={() => updateFilters({ dataType: 'volume' })}
-            className={`flex-1 px-3 py-1.5 text-sm rounded ${
-              filters.dataType === 'volume'
-                ? 'bg-blue-600 text-white'
-                : 'bg-gray-100 text-black hover:bg-gray-200'
-            }`}
-          >
-            Volume
-          </button>
+      {data.metadata.has_volume && (
+        <div>
+          <label className="text-xs font-medium text-black uppercase">
+            Data Type
+          </label>
+          <div className="flex gap-1 mt-1">
+            <button
+              onClick={() => updateFilters({ dataType: 'value' })}
+              className={`flex-1 px-3 py-1.5 text-sm rounded ${
+                filters.dataType === 'value'
+                  ? 'bg-blue-600 text-white'
+                  : 'bg-gray-100 text-black hover:bg-gray-200'
+              }`}
+            >
+              Value
+            </button>
+            <button
+              onClick={() => updateFilters({ dataType: 'volume' })}
+              className={`flex-1 px-3 py-1.5 text-sm rounded ${
+                filters.dataType === 'volume'
+                  ? 'bg-blue-600 text-white'
+                  : 'bg-gray-100 text-black hover:bg-gray-200'
+              }`}
+            >
+              Volume
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* View Mode */}
       <div>
