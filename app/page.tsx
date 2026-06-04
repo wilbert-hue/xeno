@@ -15,12 +15,11 @@ import { CompetitiveIntelligence } from '@/components/charts/CompetitiveIntellig
 import CustomerIntelligenceHeatmap from '@/components/charts/CustomerIntelligenceHeatmap'
 import DistributorsIntelligence from '@/components/charts/DistributorsIntelligenceTable'
 import CustomerIntelligenceDatabase from '@/components/charts/CustomerIntelligenceDatabase'
-import { InsightsPanel } from '@/components/InsightsPanel'
 import { ChartGroupSelector } from '@/components/filters/ChartGroupSelector'
 import { CustomScrollbar } from '@/components/ui/CustomScrollbar'
 import { GlobalKPICards } from '@/components/GlobalKPICards'
 import { getChartsForGroup } from '@/lib/chart-groups'
-import { Lightbulb, X, Layers, LayoutGrid, Settings } from 'lucide-react'
+import { Layers, LayoutGrid } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { Footer } from '@/components/Footer'
 import Image from 'next/image'
@@ -31,7 +30,6 @@ export default function DashboardPage() {
   const [mounted, setMounted] = useState(false)
   const [hasCheckedStore, setHasCheckedStore] = useState(false)
   const [activeTab, setActiveTab] = useState<'bar' | 'line' | 'heatmap' | 'table' | 'waterfall' | 'bubble' | 'competitive-intelligence' | 'customer-intelligence' | 'customer-intelligence-database'>('bar')
-  const [showInsights, setShowInsights] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [viewMode, setViewMode] = useState<'tabs' | 'vertical'>('tabs')
   const sidebarScrollRef = useRef<HTMLDivElement>(null)
@@ -233,10 +231,7 @@ export default function DashboardPage() {
               <div className="sticky top-6">
                 <div className="bg-white rounded-lg shadow-sm p-2 space-y-4">
                   <button
-                    onClick={() => {
-                      setShowInsights(false)
-                      setSidebarCollapsed(false)
-                    }}
+                    onClick={() => setSidebarCollapsed(false)}
                     className="w-full flex flex-col items-center gap-1 py-2 hover:bg-gray-50 rounded"
                     title="Expand Filters"
                   >
@@ -263,13 +258,7 @@ export default function DashboardPage() {
 
           {/* Main Content Area */}
           <main className={`transition-all duration-300 ${
-            sidebarCollapsed 
-              ? showInsights 
-                ? 'col-span-12 lg:col-span-8'
-                : 'col-span-12 lg:col-span-11'
-              : showInsights
-                ? 'col-span-12 lg:col-span-6'
-                : 'col-span-12 lg:col-span-9'
+            sidebarCollapsed ? 'col-span-12 lg:col-span-11' : 'col-span-12 lg:col-span-9'
           } space-y-6`}>
 
             {/* Tab Navigation */}
@@ -406,23 +395,6 @@ export default function DashboardPage() {
                     )}
                   </nav>
                 
-                  {/* Insights Button */}
-                  <div className="flex gap-2 px-4">
-                    <button
-                      onClick={() => {
-                        setShowInsights(!showInsights)
-                        setSidebarCollapsed(!showInsights)
-                      }}
-                      className={`flex items-center gap-1 px-3 py-1 text-sm rounded transition-colors ${
-                        showInsights 
-                          ? 'bg-yellow-100 text-yellow-700 hover:bg-yellow-200' 
-                          : 'text-black hover:text-black hover:bg-gray-100'
-                      }`}
-                    >
-                      <Lightbulb className="h-4 w-4" />
-                      Insights
-                    </button>
-                  </div>
                 </div>
               </div>
 
@@ -622,47 +594,6 @@ export default function DashboardPage() {
             </div>
           </main>
 
-          {/* Insights Panel */}
-          {showInsights && (
-            <aside className="col-span-12 lg:col-span-3 transition-all duration-300">
-              <div className="sticky top-6">
-                <div className="bg-white rounded-lg shadow-sm">
-                  <div className="bg-yellow-50 px-4 py-3 border-b border-yellow-200 rounded-t-lg">
-                    <div className="flex items-center justify-between">
-                      <h2 className="text-sm font-semibold text-black flex items-center gap-2">
-                        <Lightbulb className="h-4 w-4 text-yellow-500" />
-                        Key Insights
-                      </h2>
-                      <button
-                        onClick={() => {
-                          setShowInsights(false)
-                          setSidebarCollapsed(false)
-                        }}
-                        className="rounded-md text-black hover:text-black focus:outline-none"
-                      >
-                        <X className="h-5 w-5" />
-                      </button>
-                    </div>
-                    <p className="text-xs text-black mt-1">
-                      Auto-generated analysis
-                    </p>
-                  </div>
-                  
-                  <div 
-                    className="px-4 py-3 overflow-y-auto sidebar-scroll" 
-                    style={{ 
-                      maxHeight: 'calc(100vh - 8rem)',
-                      overflowY: 'auto',
-                      minHeight: 'auto'
-                    }}
-                    id="insights-panel"
-                  >
-                    <InsightsPanel />
-                  </div>
-                </div>
-              </div>
-            </aside>
-          )}
         </div>
       </div>
       

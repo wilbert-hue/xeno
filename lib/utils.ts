@@ -130,6 +130,17 @@ export function getChartUnitSuffix(options: {
 }
 
 /** Y-axis label for value/volume charts. */
+/** Whole numbers for patient counts; decimals for market value in millions. */
+export function formatChartNumber(value: number, valueUnit?: string): string {
+  if (isIndividualCountUnit(valueUnit)) {
+    return value.toLocaleString('en-US', { maximumFractionDigits: 0 })
+  }
+  return value.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+}
+
 export function getChartYAxisLabel(options: {
   dataType: 'value' | 'volume'
   valueUnit?: string

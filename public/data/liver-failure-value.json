@@ -4,7 +4,8 @@
     "market_type": "Epidemiology",
     "industry": "Healthcare",
     "currency": "",
-    "value_unit": "Individuals"
+    "value_unit": "Individuals",
+    "base_year": 2026
   },
   "Global": {
     "By Region": {

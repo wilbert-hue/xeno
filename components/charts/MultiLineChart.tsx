@@ -14,7 +14,7 @@ import {
 import { CHART_THEME, getChartColor } from '@/lib/chart-theme'
 import { filterData, prepareLineChartData, prepareIntelligentMultiLevelData, getUniqueGeographies, getUniqueSegments, getGeographyProportions } from '@/lib/data-processor'
 import { useDashboardStore } from '@/lib/store'
-import { getChartUnitSuffix, getChartYAxisLabel } from '@/lib/utils'
+import { formatChartNumber, getChartUnitSuffix, getChartYAxisLabel } from '@/lib/utils'
 
 interface MultiLineChartProps {
   title?: string
@@ -230,10 +230,7 @@ export function MultiLineChart({ title, height = 400 }: MultiLineChartProps) {
                             </div>
                             <div className="text-right">
                               <span className="text-sm font-semibold text-black">
-                                {value.toLocaleString(undefined, { 
-                                  minimumFractionDigits: 2, 
-                                  maximumFractionDigits: 2 
-                                })}
+                                {formatChartNumber(value, data.metadata.value_unit)}
                               </span>
                               <span className="text-xs text-black ml-1">
                                 {unit}

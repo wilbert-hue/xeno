@@ -15,7 +15,7 @@ import { CHART_THEME, getChartColor, CHART_COLORS } from '@/lib/chart-theme'
 import { filterData, prepareGroupedBarData, prepareIntelligentMultiLevelData, getUniqueGeographies, getUniqueSegments, getGeographyProportions } from '@/lib/data-processor'
 import { useDashboardStore } from '@/lib/store'
 import type { DataRecord } from '@/lib/types'
-import { getChartUnitSuffix, getChartYAxisLabel } from '@/lib/utils'
+import { formatChartNumber, getChartUnitSuffix, getChartYAxisLabel } from '@/lib/utils'
 
 interface GroupedBarChartProps {
   title?: string
@@ -398,10 +398,7 @@ export function GroupedBarChart({ title, height = 400 }: GroupedBarChartProps) {
                   <span className="text-sm text-black">{item.name}</span>
                 </div>
                 <span className="text-sm font-medium text-black">
-                  {item.value.toLocaleString(undefined, { 
-                    minimumFractionDigits: 2, 
-                    maximumFractionDigits: 2 
-                  })} {unit}
+                  {formatChartNumber(item.value, data.metadata.value_unit)} {unit}
                 </span>
               </div>
             ))}
@@ -409,10 +406,7 @@ export function GroupedBarChart({ title, height = 400 }: GroupedBarChartProps) {
               <div className="flex items-center justify-between gap-4 mt-2 pt-2 border-t border-gray-100">
                 <span className="text-sm font-semibold text-black ml-4">Total</span>
                 <span className="text-sm font-bold text-black">
-                  {total.toLocaleString(undefined, { 
-                    minimumFractionDigits: 2, 
-                    maximumFractionDigits: 2 
-                  })} {unit}
+                  {formatChartNumber(total, data.metadata.value_unit)} {unit}
                 </span>
               </div>
             )}
@@ -447,10 +441,7 @@ export function GroupedBarChart({ title, height = 400 }: GroupedBarChartProps) {
               </div>
               <div className="text-right">
                 <span className="text-sm font-semibold text-black">
-                  {entry.value.toLocaleString(undefined, { 
-                    minimumFractionDigits: 2, 
-                    maximumFractionDigits: 2 
-                  })}
+                  {formatChartNumber(entry.value, data.metadata.value_unit)}
                 </span>
                 <span className="text-xs text-black ml-1">
                   {unit}
@@ -465,10 +456,11 @@ export function GroupedBarChart({ title, height = 400 }: GroupedBarChartProps) {
             <div className="flex items-center justify-between gap-4">
               <span className="text-sm font-semibold text-black">Total</span>
               <span className="text-sm font-bold text-black">
-                {payload.reduce((sum: number, entry: any) => sum + (entry.value || 0), 0).toLocaleString(undefined, { 
-                  minimumFractionDigits: 2, 
-                  maximumFractionDigits: 2 
-                })} {unit}
+                {formatChartNumber(
+                  payload.reduce((sum: number, entry: any) => sum + (entry.value || 0), 0),
+                  data.metadata.value_unit
+                )}{' '}
+                {unit}
               </span>
             </div>
           </div>

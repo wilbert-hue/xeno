@@ -26,6 +26,7 @@ interface JsonMetadataOverride {
   currency?: string
   value_unit?: string
   volume_unit?: string
+  base_year?: number
 }
 
 function stripMetadataFromRawData(
@@ -1315,7 +1316,7 @@ export async function processJsonDataAsync(
     }
     const startYear = Math.min(...allYears)
     const forecastYear = Math.max(...allYears)
-    const baseYear = startYear + 5 // Base year = 2026 for 2021-2033 data
+    const baseYear = metadataOverride?.base_year ?? startYear + 5
     // Historical/Forecast split: years before base year are historical
     const historicalEndYear = baseYear - 1 // 2025
     console.log(`Years: ${startYear} to ${forecastYear}, base: ${baseYear}, historical end: ${historicalEndYear}`)
@@ -1571,7 +1572,7 @@ export async function processJsonDataAsync(
       industry: metadataOverride?.industry ?? 'Gaming & Entertainment',
       years: allYears,
       start_year: startYear,
-      base_year: baseYear,
+      base_year: metadataOverride?.base_year ?? baseYear,
       forecast_year: forecastYear,
       historical_years: allYears.filter(y => y <= historicalEndYear),
       forecast_years: allYears.filter(y => y > historicalEndYear),

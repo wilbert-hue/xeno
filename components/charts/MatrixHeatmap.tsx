@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import { useDashboardStore } from '@/lib/store'
 import { filterData } from '@/lib/data-processor'
-import { getChartUnitSuffix } from '@/lib/utils'
+import { formatChartNumber, getChartUnitSuffix } from '@/lib/utils'
 
 interface MatrixHeatmapProps {
   title?: string
@@ -270,10 +270,7 @@ export function MatrixHeatmap({ title, height = 600 }: MatrixHeatmapProps) {
               <span className="text-sm text-black">Value:</span>
               <div className="text-right">
                 <span className="text-sm font-semibold text-black">
-                  {hoveredCell.value.toLocaleString(undefined, { 
-                    minimumFractionDigits: 2, 
-                    maximumFractionDigits: 2 
-                  })}
+                  {formatChartNumber(hoveredCell.value, data.metadata.value_unit)}
                 </span>
                 <span className="text-xs text-black ml-1">{valueUnit}</span>
               </div>
